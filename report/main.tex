@@ -1,0 +1,352 @@
+\documentclass[12pt, a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setotherlanguage{english}
+\setmainfont{Times New Roman}[Ligatures=TeX]
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{geometry}
+\geometry{left=25mm, right=25mm, top=20mm, bottom=20mm}
+
+\newtheorem{theorem}{Теорема}
+\newtheorem{lemma}{Лемма}
+\newtheorem{definition}{Определение}
+\newtheorem{remark}{Замечание}
+
+\title{Полиномиальная схема приближения для задачи о рюкзаке}
+\author{Соболев Георгий, Б05-413}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Задача о рюкзаке~- классическая NP-трудная задача комбинаторной оптимизации.
+Несмотря на NP-трудность, задача допускает псевдополиномиальный алгоритм
+динамического программирования со временем работы~$O(nC)$.
+На его основе строится полностью полиномиальная схема приближения (FPTAS),
+находящая $(1+\varepsilon)$-приближённое решение за время~$O(n^2/\varepsilon)$.
+В работе доказана NP-полнота задачи, описан и проанализирован FPTAS,
+приведены результаты экспериментов.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Введение}
+
+Задача о рюкзаке: имеется набор предметов с весами и стоимостями, а также
+рюкзак ограниченной вместимости. Требуется выбрать подмножество предметов
+максимальной суммарной стоимости, помещающееся в рюкзак.
+
+Задача принятия решения является NP-полной, однако задача о рюкзаке лишь
+\emph{слабо} NP-трудна: она допускает псевдополиномиальный алгоритм ДП.
+Это свойство позволяет построить FPTAS~- семейство алгоритмов, которое
+для любого~$\varepsilon > 0$ находит $(1+\varepsilon)$-приближённое решение
+за время, полиномиальное от~$n$ и~$1/\varepsilon$.
+
+Первый FPTAS для рюкзака предложен Ибаррой и Кимом (1975). Идея~-
+масштабирование стоимостей с последующим применением ДП.
+
+В работе: определения (раздел~2), NP-полнота (раздел~3), ДП (раздел~4),
+FPTAS (раздел~5), эксперименты (раздел~6).
+
+% ============================================================================
+\section{Основные определения}
+
+\begin{definition}[Задача о рюкзаке]
+Дан набор из~$n$ предметов с весами~$w_i > 0$ и стоимостями~$c_i > 0$.
+Дана вместимость~$W \geq 0$. Найти~$M \subseteq \{1, \ldots, n\}$,
+максимизирующее~$\sum_{i \in M} c_i$ при~$\sum_{i \in M} w_i \leq W$.
+\end{definition}
+
+\begin{definition}[Задача принятия решения]
+По тем же данным и целевой стоимости~$k$: существует ли~$M$ с
+$\sum_{i \in M} w_i \leq W$ и~$\sum_{i \in M} c_i \geq k$?
+\end{definition}
+
+\begin{definition}[SUBSET-SUM]
+Даны числа~$a_1, \ldots, a_n$ и~$t$. Существует ли~$S \subseteq \{1, \ldots, n\}$
+с~$\sum_{i \in S} a_i = t$?
+\end{definition}
+
+\begin{definition}[$\alpha$-приближённый алгоритм]
+Для задачи максимизации: за полиномиальное время возвращает допустимое решение
+стоимости~$\geq \mathrm{OPT}/\alpha$.
+\end{definition}
+
+\begin{definition}[PTAS]
+Семейство алгоритмов~$\{A_\varepsilon\}_{\varepsilon > 0}$, где~$A_\varepsilon$
+даёт $(1+\varepsilon)$-приближение за время~$\mathrm{poly}(n)$
+(при фиксированном~$\varepsilon$).
+\end{definition}
+
+\begin{definition}[FPTAS]
+PTAS, время работы которой~$\mathrm{poly}(n, 1/\varepsilon)$.
+\end{definition}
+
+% ============================================================================
+\section{NP-полнота задачи о рюкзаке}
+
+\begin{theorem}
+Задача принятия решения для рюкзака NP-полна.
+\end{theorem}
+
+\begin{proof}
+
+\textbf{NP:} сертификат~- подмножество~$M$, проверка двух сумм за~$O(n)$.
+
+\textbf{NP-трудность:} сведение $\textsc{Subset-Sum} \leq_p \textsc{Knapsack}$.
+
+По экземпляру $(a_1, \ldots, a_n, t)$ строим:
+$w_i := a_i$, $c_i := a_i$, $W := t$, $k := t$.
+
+$(\Rightarrow)$ Если $\exists\, S\colon \sum_{i \in S} a_i = t$, то $M := S$
+даёт $\sum w_i = t = W$ и $\sum c_i = t = k$.
+
+$(\Leftarrow)$ Если $\exists\, M\colon \sum w_i \leq t$ и $\sum c_i \geq t$,
+то (поскольку $w_i = c_i$) обе суммы равны, значит $\sum a_i = t$.
+\end{proof}
+
+\begin{remark}
+Задача слабо NP-трудна: допускает псевдополиномиальный алгоритм (раздел~4).
+\end{remark}
+
+% ============================================================================
+\section{Псевдополиномиальный алгоритм ДП}
+
+Используем ДП \emph{по стоимости}. Обозначим~$C = \sum_{i=1}^{n} c_i$.
+
+$S(i, p)$~- минимальный вес подмножества из первых~$i$ предметов
+суммарной стоимости ровно~$p$ ($+\infty$, если такого нет).
+
+\begin{lemma}[Рекуррентность]
+\[
+  S(i, p) = \begin{cases}
+    S(i-1, p), & p < c_i, \\
+    \min\bigl(S(i-1, p),\; S(i-1, p - c_i) + w_i\bigr), & p \geq c_i.
+  \end{cases}
+\]
+База: $S(0, 0) = 0$, $S(0, p) = +\infty$ при~$p \geq 1$.
+\end{lemma}
+
+\begin{proof}
+Предмет~$i$ либо не входит в оптимальное подмножество (первый случай),
+либо входит~- тогда остаток имеет стоимость~$p - c_i$ и минимальный вес
+среди первых~$i-1$ предметов.
+\end{proof}
+
+Ответ: $\mathrm{OPT} = \max\{p : S(n, p) \leq W\}$.
+
+\medskip
+\noindent\textbf{Алгоритм 1} (ДП по стоимости). \\
+\textit{Вход:} $(w_1, c_1), \ldots, (w_n, c_n)$; $W$. \\
+\textit{Выход:} Оптимальная стоимость и множество~$M$.
+\begin{enumerate}
+  \item $C \leftarrow \sum c_i$.
+  \item $S[0] \leftarrow 0$;\; $S[p] \leftarrow +\infty$ для $p = 1, \ldots, C$.
+  \item Для $i = 1, \ldots, n$:
+    \begin{enumerate}
+      \item Для $p = C, C-1, \ldots, c_i$:
+        \begin{enumerate}
+          \item $S[p] \leftarrow \min(S[p],\; S[p - c_i] + w_i)$.
+        \end{enumerate}
+    \end{enumerate}
+  \item Вернуть $\mathrm{OPT} = \max\{p : S[p] \leq W\}$ и восстановить~$M$.
+\end{enumerate}
+
+Время~$O(nC)$, память~$O(C)$. Это \emph{псевдополиномиально}: $C$ может быть
+экспоненциально велико относительно длины входа.
+
+% ============================================================================
+\section{FPTAS для задачи о рюкзаке}
+
+Идея: округлить стоимости, уменьшив~$C$ до~$O(n/\varepsilon)$.
+
+Коэффициент масштабирования:
+\[
+  K = \frac{\varepsilon \cdot c_{\max}}{n}, \quad
+  c'_i = \left\lfloor \frac{c_i}{K} \right\rfloor.
+\]
+
+\medskip
+\noindent\textbf{Алгоритм 2} (FPTAS для задачи о рюкзаке). \\
+\textit{Вход:} $(w_1, c_1), \ldots, (w_n, c_n)$; $W$; $\varepsilon > 0$. \\
+\textit{Выход:} $(1+\varepsilon)$-приближённое решение.
+\begin{enumerate}
+  \item $K \leftarrow \varepsilon \cdot \max_i c_i \;/\; n$.
+  \item $c'_i \leftarrow \lfloor c_i / K \rfloor$ для всех~$i$.
+  \item $M \leftarrow \text{Алгоритм~1}((w_1, c'_1), \ldots, (w_n, c'_n),\; W)$.
+  \item Вернуть $\sum_{i \in M} c_i$ и~$M$.
+\end{enumerate}
+
+\begin{theorem}
+Алгоритм~2 возвращает $(1+\varepsilon)$-приближение
+за время~$O(n^2/\varepsilon)$.
+\end{theorem}
+
+\begin{proof}
+
+\textbf{Качество.}
+Пусть~$M^*$~- оптимум, $M$~- результат алгоритма. Веса не изменены,
+поэтому~$M$ допустимо. $M$ оптимально для~$c'_i$, значит
+$\sum_{M} c'_i \geq \sum_{M^*} c'_i$.
+
+Из~$\lfloor c_i/K \rfloor \geq (c_i - K)/K$ получаем:
+\[
+  \sum_{M^*} c'_i \geq \frac{\mathrm{OPT}}{K} - n.
+\]
+
+Из~$c_i \geq c'_i \cdot K$:
+\[
+  \sum_{M} c_i \geq K \sum_{M} c'_i
+  \geq K \sum_{M^*} c'_i
+  \geq K\!\left(\frac{\mathrm{OPT}}{K} - n\right)
+  = \mathrm{OPT} - nK
+  = \mathrm{OPT} - \varepsilon \cdot c_{\max}.
+\]
+
+Так как~$c_{\max} \leq \mathrm{OPT}$:
+\[
+  \sum_{M} c_i \geq (1 - \varepsilon)\,\mathrm{OPT}
+  \geq \frac{\mathrm{OPT}}{1 + \varepsilon}.
+\]
+
+\textbf{Время.}
+$c'_{\max} = \lfloor n/\varepsilon \rfloor$,
+$C' \leq n^2/\varepsilon$.
+ДП работает за~$O(n \cdot C') = O(n^2/\varepsilon)$.
+\end{proof}
+
+% ============================================================================
+\section{Реализация и эксперименты}
+
+\subsection{Реализация}
+
+Реализованы на Python~3: точный ДП (алгоритм~1),
+FPTAS (алгоритм~2), жадный алгоритм (сортировка по~$c_i/w_i$,
+гарантия 2-приближения). Корректность проверена юнит-тестами.
+
+\subsection{Наборы тестов}
+
+\begin{enumerate}
+  \item \textbf{Uniform:} $w_i, c_i \sim U[1, 1000]$, $W = 0{,}5\sum w_i$.
+  \item \textbf{Correlated:} $c_i = w_i + \xi_i$ (сложны для жадного).
+  \item \textbf{High variance:} один дорогой предмет, остальные дешёвые.
+  \item \textbf{Subset-sum:} $c_i = w_i$.
+  \item \textbf{All fit:} $W = \sum w_i$.
+\end{enumerate}
+
+По 20 экземпляров на набор, результаты агрегированы.
+
+\subsection{Результаты}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{figures/eps_vs_ratio.png}
+  \caption{Качество приближения FPTAS в зависимости от~$\varepsilon$ ($n = 100$).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{figures/eps_vs_time.png}
+  \caption{Время работы FPTAS в зависимости от~$\varepsilon$ ($n = 100$).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{figures/n_vs_time.png}
+  \caption{Время работы алгоритмов в зависимости от~$n$ ($\varepsilon = 0{,}1$).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{figures/generators_comparison.png}
+  \caption{Сравнение алгоритмов на разных типах данных ($n = 100$, $\varepsilon = 0{,}1$).}
+\end{figure}
+
+\subsection{Выводы}
+
+\begin{enumerate}
+  \item \textbf{Качество приближения.}
+    На практике FPTAS возвращает решение, крайне близкое к оптимуму:
+    среднее отношение FPTAS/OPT составляет~$\geq 0{,}9999$ даже при
+    $\varepsilon = 0{,}75$. Теоретическая гарантия~$(1+\varepsilon)$
+    оказывается очень консервативной~- реальная потеря качества
+    на порядки меньше допустимой.
+
+  \item \textbf{Время от~$\varepsilon$.}
+    Зависимость времени FPTAS от~$\varepsilon$ имеет характерную
+    форму гиперболы~$\sim 1/\varepsilon$, что согласуется с
+    теоретической оценкой~$O(n^2/\varepsilon)$. При~$\varepsilon \geq 0{,}2$
+    FPTAS работает быстро (доли секунды), при~$\varepsilon = 0{,}01$~-
+    около 3~секунд для~$n = 100$.
+
+  \item \textbf{Время от~$n$.}
+    При фиксированном~$\varepsilon = 0{,}1$ время FPTAS растёт как~$\sim n^2$,
+    что подтверждает теоретическую оценку. Точный ДП при малых стоимостях
+    ($c_i \leq 100$) работает быстрее FPTAS, поскольку сумма~$C = \sum c_i$
+    оказывается сравнимой с~$n^2/\varepsilon$. Преимущество FPTAS проявляется
+    при больших стоимостях, когда~$C \gg n^2/\varepsilon$.
+    Жадный алгоритм работает за~$O(n \log n)$ и практически мгновенен.
+
+  \item \textbf{Типы данных.}
+    На всех пяти типах генераторов и FPTAS, и жадный алгоритм
+    показывают среднее отношение к OPT, близкое к~1. Жадный алгоритм
+    с гарантией 2-приближения на практике работает значительно лучше
+    теоретической оценки, однако FPTAS обеспечивает контролируемую
+    точность через параметр~$\varepsilon$.
+\end{enumerate}
+
+% ============================================================================
+\section{Заключение}
+
+Доказана NP-полнота задачи о рюкзаке. Описан псевдополиномиальный ДП
+за~$O(nC)$ и построен FPTAS за~$O(n^2/\varepsilon)$. Проведены эксперименты
+на различных типах данных. На практике качество приближения значительно лучше
+теоретической гарантии.
+
+% ============================================================================
+
+\clearpage
+% ============================================================================
+\begin{thebibliography}{9}
+
+\bibitem{garey1979}
+  M.\,R.~Garey, D.\,S.~Johnson.
+  \textit{Computers and Intractability}.
+  W.\,H.~Freeman, 1979.
+
+\bibitem{ibarra1975}
+  O.\,H.~Ibarra, C.\,E.~Kim.
+  Fast Approximation Algorithms for the Knapsack and Sum of Subset Problems.
+  \textit{JACM}, 22(4):463--468, 1975.
+
+\bibitem{kellerer2004}
+  H.~Kellerer, U.~Pferschy, D.~Pisinger.
+  \textit{Knapsack Problems}.
+  Springer, 2004.
+
+\bibitem{lawler1979}
+  E.\,L.~Lawler.
+  Fast Approximation Algorithms for Knapsack Problems.
+  \textit{Math. Oper. Res.}, 4(4):339--356, 1979.
+
+\bibitem{vazirani2003}
+  V.\,V.~Vazirani.
+  \textit{Approximation Algorithms}.
+  Springer, 2003.
+
+\bibitem{arora2009}
+  S.~Arora, B.~Barak.
+  \textit{Computational Complexity: A Modern Approach}.
+  Cambridge Univ. Press, 2009.
+
+\end{thebibliography}
+
+\end{document}
